@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{{ section.name }} v{{ v.number }} — PO Translator{% endblock %}
+{% block content %}
+{% set langs = new_tr.keys()|list or old_tr.keys()|list %}
+<div class="page">
+  <nav class="crumbs" aria-label="Путь">
+    <a href="/data">Данные</a>
+    {% for c in crumbs[:-1] %}<span>/</span><a href="/data/{{ c.id }}">{{ c.name }}</a>{% endfor %}
+    <span>/</span><a href="/data/{{ section.id }}">{{ section.name }}</a>
+  </nav>
+  <div class="page-title">
+    <div class="caption">{{ v.created_at[:16] }}{% if v.comment %} · {{ v.comment }}{% endif %} · {{ v.entries }} строк</div>
+    <h1>{{ section.name }}: версия {{ v.number }}{% if prev %} <span class="muted">против версии {{ prev.number }}</span>{% endif %}</h1>
+  </div>
+
+  {% if not diff %}
+  <div class="note">Это первая версия раздела — сравнивать не с чем. Всего строк: {{ v.entries }}.</div>
+  {% else %}
+  {% set c = diff.counts() %}
+  <div class="diff-head">
+    <div class="counts four">
+      <div class="{{ 'plus' if c.new }}"><b>{{ c.new }}</b><span>новых — перевести</span></div>
+      <div class="{{ 'tilde' if c.changed }}"><b>{{ c.changed }}</b><span>изменённых — проверить</span></div>
+      <div><b>{{ c.same }}</b><span>без изменений</span></div>
+      <div class="{{ 'minus' if c.removed }}"><b>{{ c.removed }}</b><span>удалённых</span></div>
+    </div>
+    {% if carried %}
+    <div class="note">Переводы перенесены из версии {{ prev.number }}:
+      <ul>{% for lang, s in carried.items() %}<li>{{ language_name(lang) }}: готово {{ s.kept }}{% if s.fuzzy %},
+        черновиков на проверку {{ s.fuzzy }}{% endif %}{% if s.empty %}, без перевода {{ s.empty }}{% endif %}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    <div class="btn-row">
+      {% if c.new or c.changed %}
+      <form action="/versions/{{ v.id }}/job" method="post" data-busy="Готовлю…" style="display:contents">
+        <button type="submit" class="btn primary" style="width:auto">{{ icon('languages') }}Перевести новые и изменённые</button>
+      </form>
+      {% endif %}
+      <a class="btn" href="/data/{{ section.id }}">К разделу</a>
+    </div>
+  </div>
+
+  <div class="preview-tools" style="margin: 1.25rem 0 .75rem">
+    <div class="segmented" role="radiogroup" aria-label="Какие строки показать" id="kinds">
+      <label><input type="radio" name="kind" value="new" {% if c.new %}checked{% endif %}><span>Новые {{ c.new }}</span></label>
+      <label><input type="radio" name="kind" value="changed" {% if not c.new and c.changed %}checked{% endif %}><span>Изменённые {{ c.changed }}</span></label>
+      <label><input type="radio" name="kind" value="removed" {% if not c.new and not c.changed %}checked{% endif %}><span>Удалённые {{ c.removed }}</span></label>
+      <label><input type="radio" name="kind" value="same"><span>Без изменений {{ c.same }}</span></label>
+    </div>
+  </div>
+  <div class="preview" style="max-height:none">
+    <table class="ptable dtable" id="dtable">
+      <thead><tr><th>Строка</th>{% for l in langs %}<th>{{ language_name(l) }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for it in diff.new %}
+        <tr data-kind="new"><td>{{ it.msgid|hl }}</td>
+          {% for l in langs %}{% set t = new_tr[l].get(it.key) if l in new_tr %}<td class="{{ '' if t else 'empty' }}">{{ t|hl if t else 'нет перевода' }}</td>{% endfor %}</tr>
+      {% endfor %}
+      {% for ch in diff.changed %}
+        <tr data-kind="changed"><td>
+          <span class="old-text">{{ ch.old.msgid }}</span>
+          <span class="new-text">{{ ch.new.msgid|hl }}</span>
+          <span class="why w">{{ 'тот же msgctxt' if ch.by == 'msgctxt' else 'похоже на ' ~ (ch.similarity * 100)|int ~ '%' }}</span></td>
+          {% for l in langs %}{% set t = new_tr[l].get(ch.new.key) if l in new_tr %}<td class="{{ '' if t else 'empty' }}">{{ t|hl if t else 'нет перевода' }}
+            {% if t and not base %}<span class="why w">черновик — проверьте</span>{% endif %}</td>{% endfor %}</tr>
+      {% endfor %}
+      {% for it in diff.removed %}
+        <tr data-kind="removed"><td><span class="old-text">{{ it.msgid }}</span></td>
+          {% for l in langs %}{% set t = old_tr[l].get(it.key) if l in old_tr %}<td class="faint">{{ t or '—' }}</td>{% endfor %}</tr>
+      {% endfor %}
+      {% for it in diff.same %}
+        <tr data-kind="same"><td>{{ it.msgid|hl }}</td>
+          {% for l in langs %}{% set t = new_tr[l].get(it.key) if l in new_tr %}<td class="{{ '' if t else 'empty' }}">{{ t|hl if t else 'нет перевода' }}</td>{% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="preview-empty" id="dnothing" hidden>Таких строк нет</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var rows = document.querySelectorAll('#dtable tbody tr');
+  function apply() {
+    var kind = (document.querySelector('input[name=kind]:checked') || {}).value;
+    var shown = 0;
+    rows.forEach(function (r) { r.hidden = r.dataset.kind !== kind; if (!r.hidden) shown++; });
+    var none = document.getElementById('dnothing');
+    if (none) none.hidden = shown > 0;
+  }
+  document.querySelectorAll('input[name=kind]').forEach(function (i) { i.addEventListener('change', apply); });
+  apply();
+})();
+</script>
+{% endblock %}

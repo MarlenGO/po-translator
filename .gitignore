@@ -1,0 +1,20 @@
+# окружение и кэш
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# данные пользователя и файлы клиентов — никогда в репозиторий
+/data/
+samples/
+/*.po
+nul
+
+# сборка
+build/
+dist/
+packaging/icon.png
+packaging/version_info.txt
+
+# локальные настройки инструментов
+.claude/

@@ -1,0 +1,55 @@
+msgid ""
+"Закрытие заявки по сроку -> Закрытие "
+"заявки по инициативе клиента"
+msgstr ""
+
+msgid "Проверить остатки {$warehouse}"
+msgstr ""
+
+msgid "Проверка остатков "
+msgstr ""
+
+msgid "Регистрация документа"
+msgstr ""
+
+msgid "Регистрация документа "
+msgstr ""
+
+msgid "Dashboard"
+msgstr ""
+
+msgid "Создание документа ({$requestNumber})"
+msgstr ""
+
+msgid "Запуск \"Приём заявки\""
+msgstr ""
+
+msgid ""
+"Формирование отчёта для клиента - {$__createdAt}"
+msgstr ""
+
+msgid ""
+"Отчёт по заявке {$request.titleRu} от "
+"{DateTime(\"DD.MM.YYYY\",{$closeDate})}"
+msgstr ""
+
+msgid ""
+"Уважаемый коллега!<br/>Вы назначены "
+"ответственным за проверку (до конца "
+"недели).<br/><br/>Заявка: {$request.numberStr}<br/>Статус: "
+"{$requestStatus.__name}"
+msgstr ""
+
+msgid ""
+"Пропуск готов / Pass is ready<br><br/>Получатель: "
+"{$recipient.__name}<br><br/> ------------<br><br/>Recipient: {$nameEN}"
+msgstr ""
+
+msgid "  "
+msgstr ""
+
+msgid "Исполнитель 1"
+msgstr ""
+
+msgid "Проверить остатки {$warehouse}  "
+msgstr ""

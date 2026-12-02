@@ -1,0 +1,57 @@
+# Тестовый файл с заголовком и всеми особенностями формата.
+# Второй строкой комментарий.
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Test\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+# Комментарий переводчика
+#. Комментарий разработчика
+#: form/request.ts:12 form/request.ts:40
+msgid "Заявка"
+msgstr ""
+
+msgctxt "кнопка"
+msgid "Открыть"
+msgstr ""
+
+msgctxt "статус"
+msgid "Открыть"
+msgstr ""
+
+#, fuzzy
+msgid "Сохранить изменения?"
+msgstr "Save the changes?"
+
+msgid ""
+"Первая строка\n"
+"Вторая строка\n"
+msgstr ""
+
+msgid "Колонка\tзначение"
+msgstr ""
+
+msgid "Путь C:\\Users\\{$user}"
+msgstr ""
+
+#, python-format
+msgid "Найдено %(count)d записей из %s"
+msgstr ""
+
+msgid "{n} файл"
+msgid_plural "{n} файлов"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Готово"
+msgstr "Done"
+
+#~ msgid "Старая строка"
+#~ msgstr "Old line"

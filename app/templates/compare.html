@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Сравнить файлы — PO Translator{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <div class="page-title">
+    <a class="back" href="/data">{{ icon('arrow-left') }}Данные</a>
+    <h1>Сравнить оригинал и перевод</h1>
+    <p class="muted">Загрузите два любых .po (не из базы): программа покажет строки, которых нет в переведённом файле
+      или которые в нём не переведены. Файлы никуда не сохраняются.</p>
+  </div>
+
+  <form class="sheet dim-on-busy" action="/compare" method="post" enctype="multipart/form-data" data-busy="Сравниваю…">
+    <label class="file-pick">{{ icon('file') }}
+      <span class="file-name" data-empty="Оригинал (.po из ELMA365)">Оригинал (.po из ELMA365)</span>
+      <span class="row-action">Обзор</span><input type="file" name="original" accept=".po" required></label>
+    <label class="file-pick">{{ icon('languages') }}
+      <span class="file-name" data-empty="Переведённый .po">Переведённый .po</span>
+      <span class="row-action">Обзор</span><input type="file" name="translated" accept=".po" required></label>
+    <button type="submit" class="btn primary">Сравнить</button>
+  </form>
+
+  {% if result %}
+  {% set r = result %}
+  <h2 style="margin: 2rem 0 .75rem">{{ names[0] }} → {{ names[1] }}</h2>
+  <div class="counts four">
+    <div class="{{ 'minus' if r.missing }}"><b>{{ r.missing|length }}</b><span>нет в переводе</span></div>
+    <div class="{{ 'minus' if r.untranslated }}"><b>{{ r.untranslated|length }}</b><span>не переведено</span></div>
+    <div class="{{ 'tilde' if r.fuzzy }}"><b>{{ r.fuzzy|length }}</b><span>черновики</span></div>
+    <div><b>{{ r.translated }} / {{ r.total }}</b><span>переведено</span></div>
+  </div>
+  {% if r.extra %}<div class="note warn" style="margin-top:.75rem">В переведённом файле есть строки, которых нет в оригинале: {{ r.extra|length }}.</div>{% endif %}
+  {% if not r.missing and not r.untranslated and not r.fuzzy %}
+  <div class="note" style="margin-top:.75rem">Всё переведено — недостающих строк нет.</div>
+  {% endif %}
+  {% for title, items in [('Нет в переведённом файле', r.missing), ('Есть, но не переведено', r.untranslated),
+                           ('Черновики (fuzzy)', r.fuzzy), ('Лишние — нет в оригинале', r.extra)] if items %}
+  <details class="fold" {% if loop.first %}open{% endif %} style="margin-top:.75rem">
+    <summary>{{ title }} · {{ items|length }} {{ icon('chevron', 'chev') }}</summary>
+    <div class="fold-body">
+      <div class="preview" style="max-height:28rem">
+        <table class="ptable"><tbody>
+          {% for it in items %}<tr><td class="n">{{ loop.index }}</td><td>{% if it.msgctxt %}<span class="ctx">{{ it.msgctxt }}</span>{% endif %}{{ it.msgid|hl }}</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+    </div>
+  </details>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

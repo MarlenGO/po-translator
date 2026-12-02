@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+{% block title %}{{ job.name }} — PO Translator{% endblock %}
+{% block content %}
+{% set latest = exports[0].row if exports else None %}
+{% set targets_all = LANGUAGES.items()|rejectattr(0, 'equalto', 'ru')|list %}
+<div class="split page">
+
+  <!-- ===================== слева: три шага ===================== -->
+  <div class="sheet dim-on-busy">
+    <div class="sheet-head">
+      {% if job.version_id %}<a class="back" href="/data/{{ section_id }}">{{ icon('arrow-left') }}Раздел в «Данных»</a>
+      {% else %}<a class="back" href="/history">{{ icon('arrow-left') }}История</a>{% endif %}
+      <h1>{{ job.name }}</h1>
+      <div class="meta-line">
+        <span class="small muted">{{ job.source_filename }} · {{ job.entries }} строк</span>
+        <details class="setting folder-pick">
+          <summary class="chip-btn">{{ icon('folder') }}{{ job.folder or 'Без папки' }}</summary>
+          <div class="popover left">
+            <form action="/jobs/{{ job.id }}/folder" method="post" class="pop-form">
+              <label class="field"><span>Папка в истории</span>
+                <input class="input" type="text" name="folder" value="{{ job.folder }}" list="folders"
+                       autocomplete="off" placeholder="Без папки">
+                <datalist id="folders">{% for f in folders %}<option value="{{ f }}">{% endfor %}</datalist>
+              </label>
+              <button type="submit" class="btn">Переложить</button>
+            </form>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <ol class="steps">
+      <!-- ---------- шаг 1 ---------- -->
+      <li class="step {{ 'done' if latest else 'current' }}">
+        <span class="step-num">{% if latest %}{{ icon('check-mark') }}{% else %}1{% endif %}</span>
+        <div class="step-body">
+          <div class="step-title">Скачайте файл для перевода</div>
+          {% if latest %}
+            <a class="file-card" href="/exports/{{ latest.id }}/file">
+              <span class="tile">{{ icon('table' if latest.format == 'xlsx' else 'file') }}</span>
+              <span class="row-main">
+                <span class="row-title">{{ FORMATS[latest.format] }} · {{ latest.units|plural('строка', 'строки', 'строк') }}</span>
+                <span class="row-sub">Языки: {{ latest.targets.replace(',', ', ') }} · {{ latest.created_at[11:16] }}</span>
+              </span>
+              <span class="row-action">{{ icon('download') }}Скачать</span>
+            </a>
+          {% endif %}
+
+          {% if latest %}<details class="more"><summary>Сделать новый файл…</summary>{% endif %}
+          <form action="/jobs/{{ job.id }}/exports" method="post" data-busy="Готовлю файл…" class="step-form">
+            <div class="settings">
+              <details class="setting">
+                <summary>
+                  <span class="setting-name">Языки перевода</span>
+                  <span class="setting-value" data-empty="не выбраны">{{ DEFAULT_TARGETS|join(', ') }}</span>
+                </summary>
+                <div class="popover">
+                  {% for code, (name, _) in targets_all %}
+                  <label class="option"><input type="checkbox" name="targets" value="{{ code }}"
+                    {% if code in DEFAULT_TARGETS %}checked{% endif %}> {{ name }} <span class="faint">{{ code }}</span></label>
+                  {% endfor %}
+                  <input class="input" type="text" name="targets_other" data-extra placeholder="Другие коды через запятую">
+                </div>
+              </details>
+              <details class="setting" data-single>
+                <summary>
+                  <span class="setting-name">Какие строки</span>
+                  <span class="setting-value">{{ 'Только новые' if has_existing else 'Все' }}</span>
+                </summary>
+                <div class="popover">
+                  <label class="option"><input type="radio" name="only_untranslated" value="" data-show="Все"
+                    {% if not has_existing %}checked{% endif %}> Все строки</label>
+                  <label class="option"><input type="radio" name="only_untranslated" value="1" data-show="Только новые"
+                    {% if has_existing %}checked{% endif %}> Только новые и непереведённые</label>
+                </div>
+              </details>
+              <details class="setting" data-single>
+                <summary>
+                  <span class="setting-name">Формат</span>
+                  <span class="setting-value">Excel</span>
+                </summary>
+                <div class="popover">
+                  <label class="option"><input type="radio" name="fmt" value="xlsx" data-show="Excel" checked> Excel
+                    <span class="faint">надёжнее</span></label>
+                  <label class="option"><input type="radio" name="fmt" value="docx" data-show="Word"> Word</label>
+                </div>
+              </details>
+            </div>
+            <button type="submit" class="btn {{ '' if latest else 'primary' }}">{{ icon('download') }}Сделать файл для перевода</button>
+          </form>
+          {% if latest %}</details>{% endif %}
+        </div>
+      </li>
+
+      <!-- ---------- шаг 2 ---------- -->
+      <li class="step {{ 'current' if latest else 'todo' }}">
+        <span class="step-num">2</span>
+        <div class="step-body">
+          <div class="step-title">Переведите его в Яндекс Переводчике</div>
+          {% if latest %}
+          <p class="small muted">Вкладка «Документы» → загрузите файл → направление «Русский → нужный язык» →
+            скачайте результат. Для каждого языка — отдельно.</p>
+          <a class="btn" href="https://translate.yandex.ru/doc" target="_blank" rel="noopener">{{ icon('external') }}Открыть Яндекс Переводчик</a>
+          {% endif %}
+        </div>
+      </li>
+
+      <!-- ---------- шаг 3 ---------- -->
+      <li class="step {{ 'current' if latest else 'todo' }}">
+        <span class="step-num">3</span>
+        <div class="step-body">
+          <div class="step-title">Загрузите переведённый файл</div>
+          {% if latest %}
+          {% set export_langs = latest.targets.split(',') %}
+          {% set ns = namespace(applied=[]) %}
+          {% for code in export_langs %}
+            {% if (lang_imports[code] and lang_imports[code].status == 'applied')
+                  or preview.done.get(code, 0) == preview.rows|length %}{% set ns.applied = ns.applied + [code] %}{% endif %}
+          {% endfor %}
+          {% set applied = ns.applied %}
+          {% set pending = export_langs|reject('in', applied)|list %}
+          {% set default_lang = pending[0] if pending else export_langs[0] %}
+
+          <div class="lang-list">
+            {% for code in export_langs %}
+              {% set imp = lang_imports[code] %}
+              {% if imp %}{% set rep = imp.report_json|fromjson %}{% endif %}
+              <div class="lang-row">
+                <span class="lang-code">{{ code }}</span>
+                <span class="row-main">
+                  <span class="row-title">{{ language_name(code) }}</span>
+                  <span class="row-sub {% if imp and imp.status != 'applied' and not rep.ok %}bad{% endif %}">
+                    {% if not imp and code in applied %}переведено полностью
+                    {% elif not imp %}ждёт файл из Яндекса
+                    {% elif imp.status == 'applied' %}готово
+                    {% elif rep.ok %}проверен — осталось собрать .po
+                    {% else %}есть проблемы — откройте и исправьте{% endif %}
+                  </span>
+                </span>
+                {% if imp %}
+                  {% if imp.status == 'applied' %}
+                  <a class="row-action" href="/imports/{{ imp.id }}/po">{{ icon('download') }}.po</a>
+                  {% endif %}
+                  <a class="row-action" href="/imports/{{ imp.id }}">Открыть</a>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+
+          {% if pending %}
+          <form action="/jobs/{{ job.id }}/imports" method="post" enctype="multipart/form-data"
+                data-busy="Проверяю перевод…" class="step-form">
+            <div class="settings">
+              <details class="setting" data-single>
+                <summary>
+                  <span class="setting-name">Язык файла</span>
+                  <span class="setting-value">{{ language_name(default_lang) }}</span>
+                </summary>
+                <div class="popover">
+                  {% for code in export_langs %}
+                  <label class="option"><input type="radio" name="lang" value="{{ code }}" data-show="{{ language_name(code) }}"
+                    {% if code == default_lang %}checked{% endif %}> {{ language_name(code) }}
+                    <span class="faint">{% if code in applied %}готово{% else %}{{ code }}{% endif %}</span></label>
+                  {% endfor %}
+                  {% for code, (name, _) in targets_all if code not in export_langs %}
+                  <label class="option"><input type="radio" name="lang" value="{{ code }}" data-show="{{ name }}"> {{ name }}
+                    <span class="faint">{{ code }}</span></label>
+                  {% endfor %}
+                  <label class="option"><input type="radio" name="lang" value="other"> Другой…</label>
+                  <input class="input" type="text" name="lang_other" data-extra placeholder="Код языка, например pt_BR">
+                </div>
+              </details>
+              {% if exports|length > 1 %}
+              <details class="setting" data-single>
+                <summary>
+                  <span class="setting-name">Из выгрузки</span>
+                  <span class="setting-value">последней</span>
+                </summary>
+                <div class="popover">
+                  {% for e in exports %}
+                  <label class="option"><input type="radio" name="export_id" value="{{ e.row.id }}"
+                    data-show="{{ 'последней' if loop.first else '№' ~ e.row.id }}"
+                    {% if loop.first %}checked{% endif %}> №{{ e.row.id }}
+                    <span class="faint">{{ FORMATS[e.row.format] }} · {{ e.row.units }} строк · {{ e.row.created_at[5:16] }}</span></label>
+                  {% endfor %}
+                </div>
+              </details>
+              {% else %}
+              <input type="hidden" name="export_id" value="{{ latest.id }}">
+              {% endif %}
+            </div>
+            <label class="file-pick">
+              {{ icon('upload') }}
+              <span class="file-name" data-empty="Выбрать переведённый файл">Выбрать переведённый файл</span>
+              <span class="row-action">Обзор</span>
+              <input type="file" name="file" accept=".xlsx,.docx" required>
+            </label>
+            <details class="more">
+              <summary>Настройки .po…</summary>
+              <label class="option" style="padding:0"><input type="checkbox" name="add_header" value="1" checked>
+                Заголовок с языком и кодировкой</label>
+              <label class="option" style="padding:0"><input type="checkbox" name="wrap" value="1">
+                Переносить длинные переводы по 80 символов</label>
+              <p class="small muted">По умолчанию перевод пишется одной строкой — так его проще читать, ELMA365 принимает оба варианта.</p>
+            </details>
+            <button type="submit" class="btn primary">{{ icon('file-check') }}Проверить перевод</button>
+          </form>
+          {% else %}
+          <div class="note">Все языки готовы — скачайте .po выше или проверьте их.</div>
+          {% endif %}
+          {% endif %}
+          {% if translations %}
+          <form action="/jobs/{{ job.id }}/check" method="post" data-busy="Проверяю…" style="display:contents">
+            <button type="submit" class="btn {{ 'primary' if latest and not pending else '' }}">{{ icon('check') }}Проверить переводы</button>
+          </form>
+          {% for c in checks[:3] %}
+          <a class="file-row" href="/checks/{{ c.id }}">{{ icon('check') }}<span>Проверка №{{ c.id }}</span><em>{{ c.created_at[5:16] }}</em></a>
+          {% endfor %}
+          {% endif %}
+        </div>
+      </li>
+    </ol>
+
+    <!-- ---------- редкое: спрятано ---------- -->
+    <details class="fold">
+      <summary>Ещё {{ icon('chevron', 'chev') }}</summary>
+      <div class="fold-body">
+        <div class="section-title">Уже есть перевод части строк?</div>
+        <p class="small muted">Загрузите тот .po — в новый файл для Яндекса попадут только непереведённые строки.</p>
+        {% for t in translations if not t.filename.startswith('Импорт') %}
+        <a class="file-row" href="/translations/{{ t.id }}/po">{{ icon('languages') }}
+          <span>{{ language_name(t.lang) }} · {{ t.translated }} из {{ job.entries }}</span><em>{{ t.filename }}</em></a>
+        {% endfor %}
+        <form action="/jobs/{{ job.id }}/translations" method="post" enctype="multipart/form-data"
+              data-busy="Загружаю…" class="step-form">
+          <select class="input" name="lang" aria-label="Язык">
+            {% for code, (name, _) in targets_all %}<option value="{{ code }}">{{ name }} ({{ code }})</option>{% endfor %}
+          </select>
+          <label class="file-pick">
+            {{ icon('file') }}
+            <span class="file-name" data-empty="Выбрать переведённый .po">Выбрать переведённый .po</span>
+            <input type="file" name="file" accept=".po" required>
+          </label>
+          <button type="submit" class="btn">{{ icon('plus') }}Добавить перевод</button>
+        </form>
+        <p class="small muted">Все файлы задания (прошлые выгрузки, файлы из Яндекса, готовые .po) — в <a href="/history">Истории</a>.</p>
+        <form action="/jobs/{{ job.id }}/delete" method="post" style="display:contents"
+              data-confirm="Удалить задание «{{ job.name }}» со всеми файлами и переводами? Вернуть его будет нельзя.">
+          <button type="submit" class="btn danger-text">{{ icon('trash') }}Удалить задание</button>
+        </form>
+      </div>
+    </details>
+  </div>
+
+  <!-- ===================== справа: предпросмотр ===================== -->
+  <div class="preview-col">
+    <div class="preview-tools">
+      <label class="search">{{ icon('search') }}
+        <input class="input" type="search" id="q" placeholder="Поиск по тексту и переводам" aria-label="Поиск">
+      </label>
+      {% set missing = preview.rows|selectattr('missing')|list|length %}
+      <div class="segmented" role="radiogroup" aria-label="Какие строки показать">
+        <label><input type="radio" name="mode" value="all" checked><span>Все {{ preview.rows|length }}</span></label>
+        <label><input type="radio" name="mode" value="missing"><span>Без перевода {{ missing }}</span></label>
+      </div>
+    </div>
+    <div class="preview">
+      <table class="ptable" id="ptable">
+        <thead><tr><th>№</th><th>Оригинал</th>
+          {% for l in preview.langs %}<th>{{ language_name(l) }} · {{ preview.done[l] }}/{{ preview.rows|length }}</th>{% endfor %}
+        </tr></thead>
+        <tbody>
+        {% for r in preview.rows %}
+          <tr{% if r.missing %} data-missing{% endif %}>
+            <td class="n">{{ r.n }}</td>
+            <td>{{ r.text|hl }}</td>
+            {% for l in preview.langs %}
+              {% if r.tr[l] %}<td>{{ r.tr[l]|hl }}</td>{% else %}<td class="empty">нет перевода</td>{% endif %}
+            {% endfor %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div class="preview-empty" id="nothing" hidden>Ничего не найдено</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ asset('preview.js') }}"></script>{% endblock %}

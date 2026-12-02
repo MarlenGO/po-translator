@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% block title %}{{ node.name if node else 'Данные' }} — PO Translator{% endblock %}
+
+{% macro tree_items(items) %}
+<ul class="tree">
+  {% for it in items %}
+  <li>
+    <a href="/data/{{ it.node.id }}" class="tnode {{ 'on' if node and node.id == it.node.id }} {{ it.node.kind }}">
+      {{ icon('folder' if it.node.kind == 'folder' else 'file') }}<span>{{ it.node.name }}</span>
+      {% if it.version %}<em>v{{ it.version }}</em>{% endif %}
+    </a>
+    {% if it.children %}{{ tree_items(it.children) }}{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro create_forms(parent) %}
+<div class="create-row">
+  <details class="setting folder-pick">
+    <summary class="chip-btn">{{ icon('folder') }}Новая папка</summary>
+    <div class="popover left">
+      <form action="/data/nodes" method="post" class="pop-form">
+        <input type="hidden" name="parent_id" value="{{ parent or '' }}">
+        <input type="hidden" name="kind" value="folder">
+        <label class="field"><span>Название папки</span>
+          <input class="input" type="text" name="name" required placeholder="Например: Ромашка"></label>
+        <button type="submit" class="btn">Создать</button>
+      </form>
+    </div>
+  </details>
+  {% if parent %}
+  <details class="setting folder-pick">
+    <summary class="chip-btn">{{ icon('file') }}Новый раздел</summary>
+    <div class="popover left">
+      <form action="/data/nodes" method="post" class="pop-form">
+        <input type="hidden" name="parent_id" value="{{ parent }}">
+        <input type="hidden" name="kind" value="section">
+        <label class="field"><span>Название раздела</span>
+          <input class="input" type="text" name="name" required placeholder="Например: Заявки"></label>
+        <p class="small muted">В разделе хранятся выгрузки из ELMA365 (по версиям) и их переводы.</p>
+        <button type="submit" class="btn">Создать</button>
+      </form>
+    </div>
+  </details>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="data-layout page">
+  <!-- ===================== дерево ===================== -->
+  <aside class="tree-panel">
+    <div class="tree-head">
+      <a href="/data" class="{{ 'on' if not node }}">Данные</a>
+      <a class="small" href="/compare" title="Сравнить оригинал и переведённый файл">Сравнить файлы</a>
+    </div>
+    {% if tree %}{{ tree_items(tree) }}{% else %}<p class="small muted">Пока пусто — создайте первую папку.</p>{% endif %}
+  </aside>
+
+  <!-- ===================== содержимое ===================== -->
+  <div class="data-main">
+    {% if crumbs %}
+    <nav class="crumbs" aria-label="Путь">
+      <a href="/data">Данные</a>
+      {% for c in crumbs[:-1] %}<span>/</span><a href="/data/{{ c.id }}">{{ c.name }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+
+    {% if not node %}
+    <!-- ---------- корень ---------- -->
+    <div class="page-title">
+      <h1>Данные</h1>
+      <p class="muted">Папки компаний и проектов, в них — разделы. Раздел хранит выгрузки ELMA365 по версиям
+        и переводы. Новая выгрузка сравнивается с прошлой: программа находит новые и изменённые строки
+        и сама переносит готовые переводы.</p>
+    </div>
+    {{ create_forms(None) }}
+    {% if children %}
+    <div class="list" style="margin-top:1rem">
+      {% for c in children %}
+      <a class="row" href="/data/{{ c.id }}"><span class="tile {{ 'orange' if c.kind == 'folder' }}">{{ icon('folder' if c.kind == 'folder' else 'file') }}</span>
+        <span class="row-main"><span class="row-title">{{ c.name }}</span></span><span class="row-action">Открыть</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% elif node.kind == 'folder' %}
+    <!-- ---------- папка ---------- -->
+    <div class="page-title">
+      <div class="caption">Папка</div>
+      <h1>{{ node.name }}</h1>
+    </div>
+    {{ create_forms(node.id) }}
+    {% if children %}
+    <div class="list" style="margin-top:1rem">
+      {% for c in children %}
+      <a class="row" href="/data/{{ c.id }}"><span class="tile {{ 'orange' if c.kind == 'folder' }}">{{ icon('folder' if c.kind == 'folder' else 'file') }}</span>
+        <span class="row-main"><span class="row-title">{{ c.name }}</span>
+          <span class="row-sub">{{ 'папка' if c.kind == 'folder' else 'раздел' }}</span></span>
+        <span class="row-action">Открыть</span></a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="note" style="margin-top:1rem">Папка пустая. Создайте внутри папку или раздел.</div>
+    {% endif %}
+    {% include "_node_admin.html" %}
+
+    {% else %}
+    <!-- ---------- раздел ---------- -->
+    {% set v = info.version %}
+    <div class="page-title">
+      <div class="caption">Раздел</div>
+      <h1>{{ node.name }}</h1>
+    </div>
+
+    {% if not v %}
+    <form class="sheet dim-on-busy" action="/data/nodes/{{ node.id }}/versions" method="post"
+          enctype="multipart/form-data" data-busy="Загружаю…">
+      <div class="doc-title"><span class="tile big">{{ icon('upload') }}</span>
+        <div><div class="caption">Версия 1</div><h2>Загрузите выгрузку из ELMA365</h2></div></div>
+      <label class="file-pick">{{ icon('file') }}
+        <span class="file-name" data-empty="Выбрать .po (русский оригинал)">Выбрать .po (русский оригинал)</span>
+        <span class="row-action">Обзор</span><input type="file" name="file" accept=".po" required></label>
+      <label class="field"><span>Комментарий (необязательно)</span>
+        <input class="input" type="text" name="comment" placeholder="Например: выгрузка от заказчика"></label>
+      <button type="submit" class="btn primary">{{ icon('upload') }}Загрузить</button>
+    </form>
+    {% else %}
+    {% set incomplete = info.langs|selectattr('target')|selectattr('translated', 'lt', v.entries)|list %}
+    <div class="section-grid">
+      <div class="sheet">
+        <a class="file-card" href="/versions/{{ v.id }}">
+          <span class="tile">{{ icon('history') }}</span>
+          <span class="row-main">
+            <span class="row-title">Версия {{ v.number }} · {{ v.entries }} строк</span>
+            <span class="row-sub">{{ v.created_at[:16] }}{% if v.comment %} · {{ v.comment }}{% endif %}</span>
+          </span>
+          <span class="row-action">Что нового</span>
+        </a>
+
+        <div class="lang-list">
+          {% for l in info.langs %}
+          {% set pct = (100 * l.translated / l.total)|round|int if l.total else 0 %}
+          <div class="lang-row">
+            <span class="lang-code">{{ l.lang }}</span>
+            <span class="row-main">
+              <span class="row-title">{{ language_name(l.lang) }}</span>
+              <span class="row-sub {{ 'bad' if l.translated < l.total }}">
+                {% if not l.row %}нет перевода
+                {% elif l.translated >= l.total %}переведено полностью
+                {% else %}{{ l.translated }} из {{ l.total }}{% if l.fuzzy %} · черновиков {{ l.fuzzy }}{% endif %}
+                  · не хватает {{ l.total - l.translated }}{% endif %}
+              </span>
+              <span class="bar"><i style="width: {{ pct }}%"></i></span>
+            </span>
+            {% if l.row %}
+            <a class="xl-btn" href="/section-translations/{{ l.row.id }}/xlsx" title="Excel: № | Русский | {{ language_name(l.lang) }}">{{ icon('table') }}Excel</a>
+            <details class="setting dl-pick">
+              <summary class="row-action">{{ icon('download') }}.po</summary>
+              <div class="popover">
+                <form action="/section-translations/{{ l.row.id }}/po" method="get" class="pop-form">
+                  <label class="field"><span>Имя файла</span>
+                    <input class="input" type="text" name="filename" value="{{ filename(l.lang) }}"></label>
+                  <button type="submit" class="btn">{{ icon('download') }}Скачать</button>
+                </form>
+              </div>
+            </details>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+
+        <form action="/versions/{{ v.id }}/job" method="post" data-busy="Готовлю…" style="display:contents">
+          <button type="submit" class="btn {{ 'primary' if incomplete }}">{{ icon('languages') }}Перевести недостающее</button>
+        </form>
+        {% if jobs %}<a class="file-row" href="/jobs/{{ jobs[0].id }}">{{ icon('file') }}<span>Открыть задание «{{ jobs[0].name }}»</span><em>{{ jobs[0].created_at[5:16] }}</em></a>{% endif %}
+        {% if info.langs|selectattr('row')|list %}
+        <form action="/versions/{{ v.id }}/check" method="post" data-busy="Проверяю…" style="display:contents">
+          <button type="submit" class="btn {{ 'primary' if not incomplete }}">{{ icon('check') }}Проверить переводы</button>
+        </form>
+        {% endif %}
+        <p class="small muted">«Перевести» создаёт задание с готовыми переводами — в Яндекс уйдут только новые
+          и изменённые строки. Собранный перевод сам вернётся в этот раздел.</p>
+      </div>
+
+      <div class="sheet">
+        <div class="section-title">Новая выгрузка из ELMA365</div>
+        <form action="/data/nodes/{{ node.id }}/versions" method="post" enctype="multipart/form-data"
+              data-busy="Сравниваю с версией {{ v.number }}…" class="step-form">
+          <label class="file-pick">{{ icon('upload') }}
+            <span class="file-name" data-empty="Выбрать .po">Выбрать .po</span>
+            <span class="row-action">Обзор</span><input type="file" name="file" accept=".po" required></label>
+          <input class="input" type="text" name="comment" placeholder="Комментарий к версии {{ v.number + 1 }}">
+          <button type="submit" class="btn">{{ icon('upload') }}Загрузить как версию {{ v.number + 1 }}</button>
+        </form>
+        <p class="small muted">Программа сравнит её с версией {{ v.number }}: покажет новые, изменённые и удалённые
+          строки и перенесёт переводы (изменённые — черновиком на проверку).</p>
+
+        <div class="section-title">История версий</div>
+        <div class="lang-list">
+          {% for ver in versions %}
+          {% set d = ver.diff_json|fromjson if ver.diff_json else None %}
+          <div class="lang-row">
+            <span class="lang-code">v{{ ver.number }}</span>
+            <span class="row-main">
+              <a class="row-title" href="/versions/{{ ver.id }}">{{ ver.created_at[:16] }}{% if ver.comment %} · {{ ver.comment }}{% endif %}</a>
+              <span class="row-sub">{{ ver.entries }} строк{% if d %} · <b class="plus">+{{ d.new }}</b> · <b class="tilde">~{{ d.changed }}</b> · <b class="minus">−{{ d.removed }}</b>{% endif %}</span>
+            </span>
+            <a class="row-action" href="/versions/{{ ver.id }}/source" title="Скачать оригинал">{{ icon('download') }}ru</a>
+          </div>
+          {% endfor %}
+        </div>
+        {% if versions|length > 1 %}
+        <form action="/versions/compare" method="get" class="compare-form" onsubmit="this.action='/versions/'+this.b.value; return true;">
+          <span class="small muted">Сравнить</span>
+          <select class="input" name="base" aria-label="Старая версия">
+            {% for ver in versions %}<option value="{{ ver.id }}" {% if loop.index == 2 %}selected{% endif %}>v{{ ver.number }}</option>{% endfor %}
+          </select>
+          <span class="small muted">с</span>
+          <select class="input" name="b" aria-label="Новая версия">
+            {% for ver in versions %}<option value="{{ ver.id }}">v{{ ver.number }}</option>{% endfor %}
+          </select>
+          <button type="submit" class="btn small">Сравнить</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    <details class="fold" style="margin-top:1.25rem">
+      <summary>Настройки раздела {{ icon('chevron', 'chev') }}</summary>
+      <div class="fold-body">
+        <form action="/data/nodes/{{ node.id }}/targets" method="post" class="step-form">
+          <div class="section-title">Языки перевода</div>
+          <div class="lang-checks">
+            {% for code, (name, _) in LANGUAGES.items() if code != 'ru' %}
+            <label class="option"><input type="checkbox" name="targets" value="{{ code }}"
+              {% if code in node.targets.split(',') %}checked{% endif %}> {{ name }} <span class="faint">{{ code }}</span></label>
+            {% endfor %}
+          </div>
+          <button type="submit" class="btn">Сохранить языки</button>
+        </form>
+        {% if v %}
+        <div class="section-title">Загрузить готовый перевод к версии {{ v.number }}</div>
+        <form action="/versions/{{ v.id }}/translations" method="post" enctype="multipart/form-data"
+              data-busy="Загружаю…" class="step-form">
+          <select class="input" name="lang" aria-label="Язык">
+            {% for code, (name, _) in LANGUAGES.items() if code != 'ru' %}<option value="{{ code }}">{{ name }} ({{ code }})</option>{% endfor %}
+          </select>
+          <label class="file-pick">{{ icon('file') }}
+            <span class="file-name" data-empty="Выбрать переведённый .po">Выбрать переведённый .po</span>
+            <input type="file" name="file" accept=".po" required></label>
+          <button type="submit" class="btn">{{ icon('plus') }}Добавить перевод</button>
+        </form>
+        {% if translations %}
+        <div class="section-title">Все файлы переводов версии {{ v.number }}</div>
+        {% for t in translations %}
+        <a class="file-row" href="/section-translations/{{ t.id }}/po">{{ icon('languages') }}
+          <span>{{ language_name(t.lang) }} · {{ t.translated }} из {{ v.entries }}{% if t.fuzzy %} · черновиков {{ t.fuzzy }}{% endif %}</span>
+          <em>{{ t.note }} · {{ t.created_at[5:16] }}</em></a>
+        {% endfor %}
+        {% endif %}
+        {% endif %}
+      </div>
+    </details>
+    {% include "_node_admin.html" %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

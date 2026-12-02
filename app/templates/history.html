@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}История — PO Translator{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <div class="page-title">
+    <h1>История</h1>
+    <p class="muted">Все задания по папкам. Откройте задание, чтобы увидеть его файлы: исходник,
+      файлы для Яндекса, переведённые файлы и готовые .po.</p>
+  </div>
+
+  {% if history %}
+  <div class="preview-tools" style="margin-bottom: 1rem">
+    <label class="search">{{ icon('search') }}
+      <input class="input" type="search" id="hq" placeholder="Поиск по названию, файлу или папке" aria-label="Поиск">
+    </label>
+  </div>
+
+  <div class="folders" id="folders">
+  {% for f in history %}
+    <details class="folder-box" open data-folder="{{ f.name|lower }}">
+      <summary>
+        <span class="tile {{ 'orange' if f.folder else '' }}">{{ icon('folder') }}</span>
+        <span class="row-main">
+          <span class="row-title">{{ f.name }}</span>
+          <span class="row-sub">{{ f.jobs|length }} {{ 'задание' if f.jobs|length == 1 else ('задания' if f.jobs|length < 5 else 'заданий') }}</span>
+        </span>
+        {{ icon('chevron', 'chev') }}
+      </summary>
+      <div class="folder-jobs">
+      {% for item in f.jobs %}
+        {% set j = item.job %}
+        {% set ns = namespace(done=[], files=0) %}
+        {% for e in item.exports %}{% for i in e.imports %}{% if i.status == 'applied' and i.lang not in ns.done %}{% set ns.done = ns.done + [i.lang] %}{% endif %}{% endfor %}{% endfor %}
+        <details class="job-item" data-search="{{ (j.name ~ ' ' ~ j.source_filename ~ ' ' ~ f.name)|lower }}">
+          <summary>
+            <span class="tile">{{ icon('file') }}</span>
+            <span class="row-main">
+              <span class="row-title">{{ j.name }}</span>
+              <span class="row-sub">{{ j.source_filename }} · {{ j.entries }} строк · {{ j.created_at[:16] }}</span>
+            </span>
+            {% for l in ns.done %}<span class="chip">{{ l }}</span>{% endfor %}
+            {{ icon('chevron', 'chev') }}
+          </summary>
+          <div class="files">
+            <a class="file-row" href="/jobs/{{ j.id }}/source">{{ icon('file') }}<span>{{ j.source_filename }}</span><em>исходник</em></a>
+            {% for e in item.exports %}
+              <a class="file-row" href="/exports/{{ e.row.id }}/file">{{ icon('table' if e.row.format == 'xlsx' else 'file') }}
+                <span>Файл для Яндекса №{{ e.row.id }} · {{ FORMATS[e.row.format] }} · {{ e.row.units }} строк</span><em>{{ e.row.created_at[5:16] }}</em></a>
+              {% for i in e.imports %}
+                <a class="file-row sub" href="/imports/{{ i.id }}/file">{{ icon('languages') }}
+                  <span>Перевод из Яндекса · {{ language_name(i.lang) }}</span><em>{{ i.file_name }}</em></a>
+                {% if i.status == 'applied' %}
+                <div class="file-line sub">
+                  <a class="file-row ready" href="/imports/{{ i.id }}/po">{{ icon('file-check') }}
+                    <span>Готовый .po · {{ language_name(i.lang) }}</span><em>{{ i.created_at[5:16] }}</em></a>
+                  <a class="xl-btn" href="/imports/{{ i.id }}/xlsx" title="Excel: № | Русский | {{ language_name(i.lang) }}">{{ icon('table') }}Excel</a>
+                </div>
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            {% for t in item.translations if not t.filename.startswith('Импорт') %}
+              <div class="file-line">
+                <a class="file-row" href="/translations/{{ t.id }}/po">{{ icon('languages') }}
+                  <span>{{ 'Перевод после проверки' if t.filename.startswith('Проверка') else 'Загруженный перевод' }} · {{ language_name(t.lang) }}</span><em>{{ t.filename }}</em></a>
+                <a class="xl-btn" href="/translations/{{ t.id }}/xlsx" title="Excel: № | Русский | {{ language_name(t.lang) }}">{{ icon('table') }}Excel</a>
+              </div>
+            {% endfor %}
+            <a class="btn" href="/jobs/{{ j.id }}" style="align-self:flex-start; margin-top:.5rem">Открыть задание</a>
+          </div>
+        </details>
+      {% endfor %}
+      </div>
+    </details>
+  {% endfor %}
+  </div>
+  <div class="note" id="hnothing" hidden>Ничего не найдено</div>
+  {% else %}
+  <div class="note">Здесь пока пусто. <a href="/">Загрузите первый файл .po</a>.</div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var q = document.getElementById('hq');
+  if (!q) return;
+  q.addEventListener('input', function () {
+    var needle = q.value.trim().toLowerCase(), any = false;
+    document.querySelectorAll('.folder-box').forEach(function (box) {
+      var shown = 0;
+      box.querySelectorAll('.job-item').forEach(function (j) {
+        var ok = !needle || j.dataset.search.indexOf(needle) !== -1;
+        j.hidden = !ok; if (ok) shown++;
+      });
+      box.hidden = !shown; if (shown) { any = true; if (needle) box.open = true; }
+    });
+    document.getElementById('hnothing').hidden = any;
+  });
+})();
+</script>
+{% endblock %}

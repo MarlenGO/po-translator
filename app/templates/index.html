@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-narrow">
+  <div class="page-title">
+    <h1>Перевод файлов ELMA365</h1>
+    <p class="muted">Загрузите .po с русскими строками — программа подготовит файл для Яндекс Переводчика
+      и соберёт готовый перевод обратно.</p>
+  </div>
+
+  <form class="sheet dim-on-busy" action="/jobs" method="post" enctype="multipart/form-data"
+        data-busy="Загружаю файл…">
+    <div class="doc-title">
+      <span class="tile big">{{ icon('upload') }}</span>
+      <div>
+        <div class="caption">Новый перевод</div>
+        <h2>Загрузить файл .po</h2>
+      </div>
+    </div>
+    <label class="file-pick">
+      {{ icon('file') }}
+      <span class="file-name" data-empty="Выбрать файл .po">Выбрать файл .po</span>
+      <span class="row-action">Обзор</span>
+      <input type="file" name="file" accept=".po" required>
+    </label>
+    <label class="field">
+      <span>Папка в истории</span>
+      <input class="input" type="text" name="folder" list="folders" autocomplete="off"
+             placeholder="Например: Ромашка — можно не заполнять">
+      <datalist id="folders">{% for f in folders %}<option value="{{ f }}">{% endfor %}</datalist>
+    </label>
+    <label class="field">
+      <span>Название (необязательно)</span>
+      <input class="input" type="text" name="name" placeholder="По умолчанию — имя файла">
+    </label>
+    <button type="submit" class="btn primary">{{ icon('upload') }}Загрузить</button>
+    <p class="status-line">Без папки задание попадёт в «Без папки» · исходный файл сохраняется копией и не изменяется</p>
+  </form>
+
+  <p class="status-line" style="margin-top: 1.5rem">
+    Проверка готовых файлов: {% if msgfmt %}msgfmt --check{% else %}встроенная (msgfmt не найден){% endif %}
+    · <a href="/history">История переводов</a>
+  </p>
+</div>
+{% endblock %}

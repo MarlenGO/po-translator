@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Проверка — PO Translator{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <div class="page-title">
+    <h1>Проверка переводов</h1>
+    <p class="muted">Найдёт потерянные и изменённые переменные, теги, непарные скобки и кавычки, пустые
+      и непереведённые строки. Исправлять можно прямо в списке — вручную или автоматически.</p>
+  </div>
+
+  <form class="sheet dim-on-busy" action="/checks" method="post" enctype="multipart/form-data"
+        data-busy="Проверяю…">
+    <div class="doc-title">
+      <span class="tile big">{{ icon('check') }}</span>
+      <div>
+        <div class="caption">Новая проверка</div>
+        <h2>Загрузить переведённые .po</h2>
+      </div>
+    </div>
+    <label class="file-pick">
+      {{ icon('file') }}
+      <span class="file-name" data-empty="Выбрать файлы .po (можно несколько языков)">Выбрать файлы .po (можно несколько языков)</span>
+      <span class="row-action">Обзор</span>
+      <input type="file" name="files" accept=".po" multiple required>
+    </label>
+    <div class="settings">
+      <details class="setting" data-single>
+        <summary>
+          <span class="setting-name">Язык</span>
+          <span class="setting-value">определить по файлу</span>
+        </summary>
+        <div class="popover">
+          <label class="option"><input type="radio" name="lang" value="" data-show="определить по файлу" checked>
+            Определить по файлу</label>
+          {% for code, (name, _) in LANGUAGES.items() if code != 'ru' %}
+          <label class="option"><input type="radio" name="lang" value="{{ code }}" data-show="{{ name }}"> {{ name }}
+            <span class="faint">{{ code }}</span></label>
+          {% endfor %}
+        </div>
+      </details>
+    </div>
+    <label class="field">
+      <span>Название (необязательно)</span>
+      <input class="input" type="text" name="name" placeholder="По умолчанию — имя файла">
+    </label>
+    <button type="submit" class="btn primary">{{ icon('check') }}Проверить</button>
+    <p class="status-line">Загруженные файлы сохраняются копией и не изменяются · язык берётся из заголовка или по буквам</p>
+  </form>
+
+  {% if checks %}
+  <h2 style="margin: 2rem 0 .75rem">Проверки</h2>
+  <div class="list">
+    {% for c in checks %}
+    <a class="row" href="/checks/{{ c.id }}">
+      <span class="tile">{{ icon('check') }}</span>
+      <span class="row-main">
+        <span class="row-title">{{ c.name }}</span>
+        <span class="row-sub">{{ c.langs or '' }} · {{ c.created_at[:16] }}{% if c.job_id %} · из задания{% endif %}</span>
+      </span>
+      <span class="row-action">Открыть</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

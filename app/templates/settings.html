@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Настройки — PO Translator{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <div class="page-title">
+    <h1>Настройки</h1>
+  </div>
+
+  <!-- ---------------- обновления ---------------- -->
+  <div class="sheet" id="update">
+    <div class="doc-title">
+      <span class="tile big">{{ icon('download') }}</span>
+      <div>
+        <div class="caption">PO Translator</div>
+        <h2>Версия {{ version }}</h2>
+      </div>
+    </div>
+    <div class="settings">
+      <div class="setting-static"><span class="setting-name">Обновления</span>
+        <span class="setting-value plain" id="upd-status">не проверялись</span></div>
+      <div class="setting-static"><span class="setting-name">Откуда</span>
+        <a class="setting-value" href="https://github.com/{{ repo }}/releases" target="_blank" rel="noopener">GitHub · {{ repo }}</a></div>
+    </div>
+    <div class="note" id="upd-box" hidden></div>
+    <div class="btn-row">
+      <button type="button" class="btn" id="upd-check">{{ icon('history') }}Проверить обновления</button>
+      <button type="button" class="btn primary" id="upd-install" hidden>{{ icon('download') }}Установить</button>
+    </div>
+    {% if not installed %}
+    <p class="small muted">Программа запущена из исходников (run.bat). Здесь можно узнать о новой версии,
+      а установить её автоматически может только установленная программа (PO-Translator-Setup.exe).</p>
+    {% else %}
+    <p class="small muted">Обновление скачивается с GitHub и ставится поверх. Программа перезапустится сама,
+      ваши файлы и переводы останутся на месте.</p>
+    {% endif %}
+  </div>
+
+  <!-- ---------------- имена файлов ---------------- -->
+  <form class="sheet" action="/settings" method="post" style="margin-top:1.25rem">
+    <label class="field"><span>Имя файла при скачивании из раздела «Данные»</span>
+      <input class="input" type="text" name="filename_template" value="{{ template }}" id="tpl"></label>
+    <p class="small muted">Поля: {% for f in fields %}<code>{{ '{' ~ f ~ '}' }}</code> {% endfor %}<br>
+      <code>{папка}</code> — папка раздела, <code>{путь}</code> — все папки через «_», <code>{дата}</code> — дата версии.
+      Пустые поля и лишние «_» убираются. Перед скачиванием имя всегда можно поменять.</p>
+    <p class="small">Пример: <b id="example"></b></p>
+    {% if saved %}<div class="note">Сохранено.</div>{% endif %}
+    <button type="submit" class="btn primary">Сохранить</button>
+  </form>
+
+  <!-- ---------------- данные и выход ---------------- -->
+  <div class="sheet" style="margin-top:1.25rem">
+    <div class="settings">
+      <div class="setting-static"><span class="setting-name">Папка с данными</span>
+        <span class="setting-value plain small" style="word-break:break-all">{{ data_dir }}</span></div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="btn" id="open-data">{{ icon('folder-open') }}Открыть папку</button>
+      {% if can_quit %}<button type="button" class="btn danger-text" id="quit">Закрыть программу</button>{% endif %}
+    </div>
+    <p class="small muted">Чтобы сделать резервную копию, скопируйте эту папку целиком.</p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  // ---- пример имени файла
+  var tpl = document.getElementById('tpl'), out = document.getElementById('example');
+  var sample = { 'папка': 'CRM', 'путь': 'Ромашка_CRM', 'раздел': 'Заявки', 'язык': 'en', 'дата': '2026-12-01', 'версия': '3' };
+  function show() {
+    var s = tpl.value || '{папка}_{раздел}_{язык}_{дата}_v{версия}.po';
+    Object.keys(sample).forEach(function (k) { s = s.split('{' + k + '}').join(sample[k]); });
+    s = s.replace(/_{2,}/g, '_');
+    out.textContent = /\.po$/i.test(s) ? s : s + '.po';
+  }
+  tpl.addEventListener('input', show); show();
+
+  // ---- обновления
+  var status = document.getElementById('upd-status');
+  var box = document.getElementById('upd-box');
+  var btnCheck = document.getElementById('upd-check');
+  var btnInstall = document.getElementById('upd-install');
+  var installed = {{ 'true' if installed else 'false' }};
+
+  function note(text, kind) {
+    box.hidden = false;
+    box.className = 'note' + (kind ? ' ' + kind : '');
+    box.textContent = '';
+    text.split('\n').forEach(function (line, i) {
+      if (i) box.appendChild(document.createElement('br'));
+      box.appendChild(document.createTextNode(line));
+    });
+  }
+
+  function check() {
+    btnCheck.disabled = true;
+    status.textContent = 'проверяю…';
+    fetch('/api/update/check').then(function (r) { return r.json(); }).then(function (res) {
+      btnCheck.disabled = false;
+      if (!res.ok) { status.textContent = 'ошибка'; note(res.error, 'err'); return; }
+      var rel = res.release;
+      if (!res.newer) {
+        status.textContent = 'последняя версия';
+        status.className = 'setting-value';
+        box.hidden = true;
+        return;
+      }
+      status.textContent = 'есть версия ' + rel.version;
+      status.className = 'setting-value bad';
+      note('Новая версия ' + rel.version + (rel.published ? ' от ' + rel.published : '') + '.' +
+           (rel.notes ? '\n' + rel.notes : ''), 'warn');
+      btnInstall.hidden = !installed;
+      btnInstall.textContent = 'Установить версию ' + rel.version;
+    }).catch(function () { btnCheck.disabled = false; status.textContent = 'ошибка'; note('Программа не ответила.', 'err'); });
+  }
+
+  function waitForNewVersion(version, started) {
+    // Пока идёт установка, сервер недоступен; потом страница перезагружается сама.
+    fetch('/api/health', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (h) {
+      if (h.version === version) { location.reload(); return; }
+      setTimeout(function () { waitForNewVersion(version, started); }, 1500);
+    }).catch(function () {
+      if (Date.now() - started > 180000) { note('Установка идёт дольше обычного. Если программа не открылась — запустите её из меню «Пуск».', 'warn'); return; }
+      setTimeout(function () { waitForNewVersion(version, started); }, 1500);
+    });
+  }
+
+  btnCheck.addEventListener('click', check);
+  btnInstall.addEventListener('click', function () {
+    btnInstall.disabled = true; btnCheck.disabled = true;
+    note('Скачиваю обновление…');
+    fetch('/api/update/install', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res.ok) { btnInstall.disabled = false; btnCheck.disabled = false; note(res.error, 'err'); return; }
+      note('Устанавливаю версию ' + res.version + '. Программа перезапустится, страница обновится сама — подождите минуту.');
+      setTimeout(function () { waitForNewVersion(res.version, Date.now()); }, 4000);
+    }).catch(function () { btnInstall.disabled = false; note('Не удалось начать обновление.', 'err'); });
+  });
+  check();   // проверяем сразу при открытии настроек
+
+  // ---- папка данных и выход
+  document.getElementById('open-data').addEventListener('click', function () { fetch('/api/open-data', { method: 'POST' }); });
+  var quit = document.getElementById('quit');
+  if (quit) quit.addEventListener('click', function () {
+    if (!confirm('Закрыть PO Translator? Открыть снова — ярлыком на рабочем столе или в меню «Пуск».')) return;
+    fetch('/api/quit', { method: 'POST' }).then(function () {
+      document.body.innerHTML = '<div style="padding:3rem;font:600 1.1rem Nunito,sans-serif;text-align:center">PO Translator закрыт. Эту вкладку можно закрыть.</div>';
+    });
+  });
+})();
+</script>
+{% endblock %}

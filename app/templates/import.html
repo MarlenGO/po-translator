@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Перевод: {{ language_name(imp.lang) }} — PO Translator{% endblock %}
+{% block content %}
+{% set problems = preview|selectattr('level')|list %}
+{% set edited = preview|selectattr('edited')|list %}
+<div class="split page">
+
+  <!-- ===================== слева: проверка и сборка ===================== -->
+  <div class="sheet dim-on-busy">
+    <div class="sheet-head">
+      <a class="back" href="/jobs/{{ job.id }}">{{ icon('arrow-left') }}{{ job.name }}</a>
+      <div class="doc-title">
+        <span class="tile big teal">{{ icon('file-check') }}</span>
+        <div>
+          <div class="caption">Переведённый файл · выгрузка №{{ exp.id }}</div>
+          <h1>{{ language_name(imp.lang) }}</h1>
+        </div>
+      </div>
+      <p class="small muted"><a href="/imports/{{ imp.id }}/file">{{ imp.file_name }}</a> · {{ imp.created_at[:16] }}</p>
+    </div>
+
+    <div class="settings">
+      <div class="setting-static"><span class="setting-name">Строк в выгрузке</span>
+        <span class="setting-value plain">{{ report.expected }}</span></div>
+      <div class="setting-static"><span class="setting-name">Строк в файле</span>
+        <span class="setting-value {{ 'bad' if report.rows_in_doc != report.expected else 'plain' }}">{{ report.rows_in_doc }}</span></div>
+      <div class="setting-static"><span class="setting-name">Сопоставлено по №</span>
+        <span class="setting-value">{{ report.matched }}</span></div>
+      <div class="setting-static"><span class="setting-name">Не хватает строк</span>
+        <span class="setting-value {{ 'bad' if report.missing else 'plain' }}">{{ report.missing|length }}</span></div>
+      <div class="setting-static"><span class="setting-name">Пустых переводов</span>
+        <span class="setting-value {{ 'bad' if report.empty else 'plain' }}">{{ report.empty|length }}</span></div>
+      {% if report.mixed is defined %}
+      <div class="setting-static"><span class="setting-name">Слова в столбце «№»</span>
+        <span class="setting-value {{ 'bad' if report.mixed else 'plain' }}">{{ report.mixed|length }}</span></div>
+      {% endif %}
+      {% if edited %}
+      <div class="setting-static"><span class="setting-name">Исправлено вручную</span>
+        <span class="setting-value">{{ edited|length }}</span></div>
+      {% endif %}
+    </div>
+
+    {% if report.errors %}
+    <div class="note err">Что не так:<ul>{% for m in report.errors %}<li>{{ m }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    {% if report.warnings %}
+    <div class="note warn">Стоит посмотреть:<ul>{% for m in report.warnings %}<li>{{ m }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    {% if report.ok and not report.warnings %}
+    <div class="note">Все строки на месте, пустых переводов и повторов нет.</div>
+    {% endif %}
+
+    {% if imp.status != 'applied' %}
+    <form action="/imports/{{ imp.id }}/apply" method="post" data-busy="Собираю файл…" style="display:contents">
+      {% if not report.ok %}
+      <label class="option" style="padding:0; align-items:flex-start">
+        <input type="checkbox" name="force" value="1" required style="margin-top:.2rem">
+        <span>Всё равно собрать: строки с проблемами останутся без перевода или возьмутся из готового перевода</span>
+      </label>
+      {% endif %}
+      <button type="submit" class="btn primary">{{ icon('file-check') }}Собрать готовый .po</button>
+    </form>
+    <p class="small muted">Строку с проблемой можно исправить прямо в таблице справа: нажмите на перевод.</p>
+    {% else %}
+    <div class="section-title">Готовый файл</div>
+    <div class="counts">
+      <div><b>{{ result.stats.from_word }}</b><span>из перевода</span></div>
+      <div><b>{{ result.stats.from_existing }}</b><span>из готовых</span></div>
+      <div class="{{ 'bad' if result.stats.left_empty else '' }}"><b>{{ result.stats.left_empty }}</b><span>без перевода</span></div>
+    </div>
+    {% if result.validation %}
+      {% set v = result.validation %}
+      {% if v.ok %}<div class="note">Файл проверен ({{ v.tool }}): ошибок формата нет.</div>
+      {% else %}<div class="note err">Проверка формата ({{ v.tool }}) нашла ошибки:<ul>{% for m in v.errors %}<li>{{ m }}</li>{% endfor %}</ul></div>{% endif %}
+      {% if v.warnings %}<div class="note warn"><ul>{% for m in v.warnings %}<li>{{ m }}</li>{% endfor %}</ul></div>{% endif %}
+    {% else %}
+      <div class="note warn">Заголовок не добавлялся, поэтому проверку формата пропустили.</div>
+    {% endif %}
+    {% if rule_errors %}
+    <div class="note warn">Проверка нашла ошибки в {{ rule_errors }} {{ 'строке' if rule_errors == 1 else 'строках' }}
+      (переменные, теги, скобки…). Откройте проверку, чтобы исправить.</div>
+    {% endif %}
+    <form action="/jobs/{{ job.id }}/check" method="post" data-busy="Проверяю…" style="display:contents">
+      <button type="submit" class="btn">{{ icon('check') }}Проверить переводы</button>
+    </form>
+    <form action="/imports/{{ imp.id }}/po" method="get" style="display:contents">
+      <label class="field"><span>Имя файла</span>
+        <input class="input" type="text" name="filename" value="{{ default_name }}">
+      </label>
+      <button type="submit" class="btn primary">{{ icon('download') }}Скачать .po</button>
+    </form>
+    {% endif %}
+    <p class="status-line">Сохраняется на этом компьютере · {{ 'собрано' if imp.status == 'applied' else 'ещё не собрано' }}
+      · переводы {{ 'одной строкой' if imp.one_line else 'с переносом по 80 символов' }}</p>
+  </div>
+
+  <!-- ===================== справа: предпросмотр ===================== -->
+  <div class="preview-col">
+    <div class="note">Сравните оригинал и перевод.{% if problems %} Строки с проблемами подсвечены — их {{ problems|length }}.{% endif %}
+      Чтобы исправить перевод, нажмите на него. Переменные в скобках должны совпадать.</div>
+    <div class="preview-tools">
+      <label class="search">{{ icon('search') }}
+        <input class="input" type="search" id="q" placeholder="Поиск по оригиналу и переводу" aria-label="Поиск">
+      </label>
+      <div class="segmented" role="radiogroup" aria-label="Какие строки показать">
+        <label><input type="radio" name="mode" value="all" {% if not problems %}checked{% endif %}><span>Все {{ preview|length }}</span></label>
+        <label><input type="radio" name="mode" value="problems" {% if problems %}checked{% endif %}><span>С проблемами {{ problems|length }}</span></label>
+      </div>
+    </div>
+    <div class="preview">
+      <table class="ptable" id="ptable">
+        <thead><tr><th>№</th><th>Оригинал</th><th>Перевод · {{ language_name(imp.lang) }}</th></tr></thead>
+        <tbody>
+        {% for r in preview %}
+          <tr id="row-{{ r.n }}" class="{{ r.level }}"{% if r.level %} data-problem{% endif %}>
+            <td class="n">{{ r.n }}</td>
+            <td>{{ r.text|hl }}</td>
+            {% if r.unknown %}
+            <td>{{ r.tr|hl }}<span class="why">{{ r.why }}</span></td>
+            {% else %}
+            <td class="editable{% if not r.tr %} empty{% endif %}" tabindex="0" title="Нажмите, чтобы исправить"
+                data-n="{{ r.n }}" data-tr="{{ r.tr }}"{% if r.edited %} data-edited{% endif %}>
+              <span class="tr-text">{% if r.tr %}{{ r.tr|hl }}{% else %}нет перевода{% endif %}</span>
+              <span class="edit-hint">{{ icon('pencil') }}</span>
+              {% if r.edited %}<span class="why ok">исправлено вручную</span>{% endif %}
+              {% if r.why %}<span class="why">{{ r.why }}</span>{% endif %}
+            </td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div class="preview-empty" id="nothing" hidden>Ничего не найдено</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('preview.js') }}"></script>
+<script>window.IMPORT_ID = {{ imp.id }};</script>
+<script src="{{ asset('edit.js') }}"></script>
+{% endblock %}
