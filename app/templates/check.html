@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Проверка: {{ chk.name }} — PO Translator{% endblock %}
+{% block content %}
+{% set errors = rows|selectattr('level', 'equalto', 'error')|list|length %}
+{% set warnings = rows|selectattr('level', 'equalto', 'warning')|list|length %}
+<div class="split page">
+
+  <!-- ===================== слева: сводка и действия ===================== -->
+  <div class="sheet dim-on-busy">
+    <div class="sheet-head">
+      {% if section %}<a class="back" href="/data/{{ section.id }}">{{ icon('arrow-left') }}{{ section.name }}</a>
+      {% elif job %}<a class="back" href="/jobs/{{ job.id }}">{{ icon('arrow-left') }}{{ job.name }}</a>
+      {% else %}<a class="back" href="/checks">{{ icon('arrow-left') }}Проверки</a>{% endif %}
+      <div class="caption">Проверка</div>
+      <h1>{{ chk.name }}</h1>
+    </div>
+
+    {% if tabs|length > 1 %}
+    <nav class="segmented tabs" aria-label="Язык">
+      {% for t in tabs %}
+      <a href="/checks/{{ chk.id }}?file={{ t.file.id }}" class="{{ 'on' if t.file.id == file.id }}">
+        {{ language_name(t.file.lang) }}
+        {% if t.errors %}<b class="cnt bad">{{ t.errors }}</b>{% elif t.warnings %}<b class="cnt warn">{{ t.warnings }}</b>{% else %}<b class="cnt ok">✓</b>{% endif %}
+      </a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+
+    <div class="counts">
+      <div class="{{ 'bad' if errors }}"><b>{{ errors }}</b><span>ошибки</span></div>
+      <div class="{{ 'warn' if warnings }}"><b>{{ warnings }}</b><span>замечания</span></div>
+      <div><b>{{ rows|length }}</b><span>строк</span></div>
+    </div>
+
+    {% if summary %}
+    <div class="rule-list">
+      {% for s in summary %}
+      <div class="rule-row">
+        <button type="button" class="rule-pick" data-rule="{{ s.id }}" title="Показать только эти строки">
+          <span class="dot {{ s.level }}"></span>
+          <span class="row-main"><span class="row-title">{{ s.title }}</span></span>
+          <span class="rule-count">{{ s.count }}</span>
+        </button>
+        {% if s.fixable %}
+        <a class="btn small" href="/check-files/{{ file.id }}/fix/{{ s.id }}" title="Посмотреть и исправить автоматически">
+          {{ icon('check-mark') }}Исправить {{ s.fixable }}</a>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="note">Ошибок и предупреждений нет.</div>
+    {% endif %}
+
+    {% if last %}
+    <form action="/check-files/{{ file.id }}/undo" method="post" style="display:contents">
+      <button type="submit" class="btn">{{ icon('undo') }}Отменить: {{ last.label }}{% if last.n > 1 %} ({{ last.n }}){% endif %}</button>
+    </form>
+    {% endif %}
+
+    <div class="section-title">Файл</div>
+    {% if validation.ok %}
+    <div class="note">Формат файла в порядке ({{ validation.tool }}).</div>
+    {% else %}
+    <div class="note err">Проверка формата ({{ validation.tool }}):<ul>{% for m in validation.errors[:8] %}<li>{{ m }}</li>{% endfor %}
+      {% if validation.errors|length > 8 %}<li>… и ещё {{ validation.errors|length - 8 }}</li>{% endif %}</ul></div>
+    {% endif %}
+    {% if not has_header %}
+    <p class="small muted">В файле нет заголовка (так выгружает ELMA365). Для ELMA365 он не обязателен,
+      но без него msgfmt не принимает русский текст.</p>
+    <form action="/check-files/{{ file.id }}/header" method="post" style="display:contents">
+      <button type="submit" class="btn">{{ icon('plus') }}Добавить заголовок с языком и кодировкой</button>
+    </form>
+    {% endif %}
+    {% if repairs %}
+    <details class="fold">
+      <summary>{{ icon('pencil') }} Починено при загрузке: {{ repairs|length }} {{ icon('chevron', 'chev') }}</summary>
+      <div class="fold-body">
+        <p class="small muted">Файл не открывался из-за кавычек. Эти строки исправлены автоматически, загруженный файл не изменён.</p>
+        {% for r in repairs %}
+        <div class="diff"><span class="small faint">строка {{ r.line }} · {{ r.why }}</span>
+          <code class="was">{{ r.old }}</code><code class="now">{{ r.new }}</code></div>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+
+    <form action="/check-files/{{ file.id }}/po" method="get" class="step-form">
+      <label class="field"><span>Имя файла</span>
+        <input class="input" type="text" name="filename" value="{{ file.filename }}">
+      </label>
+      <button type="submit" class="btn primary">{{ icon('download') }}Скачать .po{% if changed %} · исправлено {{ changed }}{% endif %}</button>
+    </form>
+    {% if job or section %}
+    <form action="/check-files/{{ file.id }}/save-to-job" method="post" style="display:contents" data-busy="Сохраняю…">
+      <button type="submit" class="btn wrap">{{ icon('upload') }}Сохранить в {{ 'раздел' if section else 'задание' }}</button>
+    </form>
+    {% endif %}
+
+    <details class="fold">
+      <summary>Ещё {{ icon('chevron', 'chev') }}</summary>
+      <div class="fold-body">
+        {% if history %}
+        <div class="section-title">Последние действия</div>
+        <div class="small muted">{% for h in history %}{{ h.at[11:16] }} — {{ h.label }}{% if h.n > 1 %} ({{ h.n }}){% endif %}<br>{% endfor %}</div>
+        {% endif %}
+        <a class="file-row" href="/check-files/{{ file.id }}/original">{{ icon('file') }}<span>Загруженный файл (без исправлений)</span></a>
+        <form action="/checks/{{ chk.id }}/delete" method="post" style="display:contents"
+              data-confirm="Удалить проверку «{{ chk.name }}»? Исправления пропадут, если вы не скачали файл.">
+          <button type="submit" class="btn danger-text">{{ icon('trash') }}Удалить проверку</button>
+        </form>
+      </div>
+    </details>
+  </div>
+
+  <!-- ===================== справа: строки ===================== -->
+  <div class="preview-col">
+    <div class="preview-tools">
+      <label class="search">{{ icon('search') }}
+        <input class="input" type="search" id="q" placeholder="Поиск по оригиналу и переводу" aria-label="Поиск">
+      </label>
+      <label class="regex-toggle" title="Регулярное выражение"><input type="checkbox" id="rx"><span>.*</span></label>
+    </div>
+    <div class="preview-tools">
+      <div class="segmented" role="radiogroup" aria-label="Какие строки показать">
+        <label><input type="radio" name="level" value="all" {% if not errors and not warnings %}checked{% endif %}><span>Все</span></label>
+        <label><input type="radio" name="level" value="error" {% if errors %}checked{% endif %}><span>Ошибки {{ errors }}</span></label>
+        <label><input type="radio" name="level" value="any" {% if not errors and warnings %}checked{% endif %}><span>Все проблемы {{ errors + warnings }}</span></label>
+      </div>
+      <select class="input rule-select" id="rule" aria-label="Тип проверки">
+        <option value="">Любая проверка</option>
+        {% for s in summary %}<option value="{{ s.id }}">{{ s.title }} · {{ s.count }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="small faint" id="qerr" hidden></div>
+    <div class="preview">
+      <table class="ptable" id="ptable">
+        <thead><tr><th>№</th><th>Оригинал</th><th>Перевод · {{ language_name(file.lang) }}</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr id="row-{{ r.n }}" class="{{ 'bad' if r.level == 'error' else ('warn' if r.level == 'warning') }}"
+              data-level="{{ r.level }}" data-rules="{{ r.rule_ids|join(' ') }}">
+            <td class="n">{{ r.n }}</td>
+            <td>{% if r.ctx %}<span class="ctx">{{ r.ctx }}</span>{% endif %}{% if r.form >= 0 %}<span class="ctx">форма {{ r.form }}</span>{% endif %}<span class="src">{{ r.source|hl }}</span></td>
+            <td class="editable{% if not r.tr %} empty{% endif %}" tabindex="0" title="Нажмите, чтобы исправить"
+                data-n="{{ r.n }}" data-tr="{{ r.tr }}" data-url="/check-files/{{ file.id }}/rows/{{ r.idx }}/{{ r.form }}">
+              <span class="tr-text">{% if r.tr %}{{ r.tr|ws }}{% else %}нет перевода{% endif %}</span>
+              <span class="edit-hint">{{ icon('pencil') }}</span>
+              {% for i in r.issues %}<span class="why {{ 'w' if i.level == 'warning' }}">{{ i.message }}</span>{% endfor %}
+              {% if r.fixable %}<button type="button" class="btn small fix-btn" data-fix-url="/check-files/{{ file.id }}/rows/{{ r.idx }}/{{ r.form }}/fix">{{ icon('check-mark') }}Исправить</button>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div class="preview-empty" id="nothing" hidden>Ничего не найдено</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('check.js') }}"></script>
+<script src="{{ asset('edit.js') }}"></script>
+{% endblock %}

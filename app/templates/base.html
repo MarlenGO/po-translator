@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}PO Translator{% endblock %}</title>
+  <script>
+    // Тема и размер текста ставим до отрисовки, чтобы страница не «мигала».
+    (function () {
+      try {
+        var t = localStorage.getItem('theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+        var fs = localStorage.getItem('fontSize');
+        if (fs) document.documentElement.style.fontSize = fs;
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ asset('style.css') }}">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <a class="logo" href="/" title="PO Translator">
+      <span class="logo-mark">{{ icon('book') }}</span>
+      <span>PO Translator</span>
+    </a>
+    <nav class="nav" aria-label="Разделы">
+      {% set path = request.url.path %}
+      <a href="/" class="{{ 'active' if path == '/' or path.startswith('/jobs') or path.startswith('/imports') }}">{{ icon('languages') }}<span class="label">Перевод</span></a>
+      <a href="/history" class="{{ 'active' if path.startswith('/history') }}">{{ icon('history') }}<span class="label">История</span></a>
+      <a href="/checks" class="{{ 'active' if path.startswith('/check') }}">{{ icon('check') }}<span class="label">Проверка</span></a>
+      <a href="/data" class="{{ 'active' if path.startswith('/data') or path.startswith('/versions') or path.startswith('/compare') }}">{{ icon('folder') }}<span class="label">Данные</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <a href="/settings" class="foot-link {{ 'active' if path.startswith('/settings') }}">{{ icon('gear') }}<span class="label">Настройки</span>{% if update_info() %}<span class="upd-dot" title="Есть новая версия {{ update_info().version }}"></span>{% endif %}</a>
+      <div class="mini-seg font-seg" role="group" aria-label="Размер текста">
+        <button type="button" class="a1" data-font="80%" title="Обычный текст">А</button>
+        <button type="button" class="a2" data-font="92%" title="Крупный текст">А</button>
+        <button type="button" class="a3" data-font="105%" title="Очень крупный текст">А</button>
+      </div>
+      <div class="mini-seg" role="group" aria-label="Оформление">
+        <button type="button" data-theme-set="auto" title="Как в системе">{{ icon('auto') }}</button>
+        <button type="button" data-theme-set="light" title="Светлое">{{ icon('sun') }}</button>
+        <button type="button" data-theme-set="dark" title="Тёмное">{{ icon('moon') }}</button>
+      </div>
+    </div>
+  </aside>
+  <main class="main">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  // Размер текста «А А А»
+  var fontBtns = document.querySelectorAll('[data-font]');
+  function markFont() {
+    var cur = root.style.fontSize || '80%';
+    fontBtns.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.font === cur); });
+  }
+  fontBtns.forEach(function (b) {
+    b.addEventListener('click', function () { root.style.fontSize = b.dataset.font; store('fontSize', b.dataset.font); markFont(); });
+  });
+  markFont();
+
+  // Тема: как в системе / светлая / тёмная
+  var themeBtns = document.querySelectorAll('[data-theme-set]');
+  function markTheme() {
+    var cur = root.dataset.theme || 'auto';
+    themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.themeSet === cur); });
+  }
+  themeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var v = b.dataset.themeSet;
+      if (v === 'auto') delete root.dataset.theme; else root.dataset.theme = v;
+      store('theme', v); markTheme();
+    });
+  });
+  markTheme();
+
+  // Подтверждение перед опасными действиями и состояние «идёт работа»
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    var msg = form.getAttribute('data-confirm');
+    if (msg && !confirm(msg)) { e.preventDefault(); return; }
+    var busy = form.getAttribute('data-busy');
+    if (busy) {
+      var btn = form.querySelector('button[type=submit]');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<svg class="icon spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>' + busy;
+      }
+      document.body.classList.add('busy');
+    }
+  });
+
+  // Выбор файла: показываем имя выбранного файла
+  document.querySelectorAll('.file-pick input[type=file]').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      var pick = inp.closest('.file-pick');
+      var name = pick.querySelector('.file-name');
+      if (inp.files.length) {
+        name.textContent = inp.files.length > 1
+          ? Array.prototype.map.call(inp.files, function (f) { return f.name; }).join(', ')
+          : inp.files[0].name;
+        pick.classList.add('chosen');
+      }
+      else { name.textContent = name.dataset.empty; pick.classList.remove('chosen'); }
+    });
+  });
+
+  // Всплывающие списки настроек: открыт только один, закрываются по клику мимо
+  var pops = document.querySelectorAll('details.setting');
+  pops.forEach(function (d) {
+    d.addEventListener('toggle', function () {
+      if (d.open) pops.forEach(function (o) { if (o !== d) o.open = false; });
+    });
+    // Значение справа обновляется по выбранным вариантам
+    d.addEventListener('change', function () {
+      var out = d.querySelector('.setting-value');
+      if (!out) return;
+      var checked = Array.prototype.filter.call(d.querySelectorAll('input[type=checkbox],input[type=radio]'),
+        function (i) { return i.checked; });
+      var extra = d.querySelector('input[data-extra]');
+      var vals = checked.map(function (i) { return i.dataset.show || i.value; })
+                        .filter(function (v) { return v !== 'other'; });
+      if (extra && extra.value.trim() && (extra.type === 'text')) {
+        var other = d.querySelector('input[value=other]');
+        if (!other || other.checked) vals = vals.concat(extra.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean));
+      }
+      out.textContent = vals.length ? vals.join(', ') : (out.dataset.empty || '—');
+      out.classList.toggle('bad', !vals.length);
+      if (d.dataset.single !== undefined && checked.length && checked[0].value !== 'other') d.open = false;
+    });
+    d.addEventListener('input', function (e) { if (e.target.dataset.extra !== undefined) d.dispatchEvent(new Event('change')); });
+  });
+  document.addEventListener('click', function (e) {
+    pops.forEach(function (d) { if (d.open && !d.contains(e.target)) d.open = false; });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') pops.forEach(function (d) { d.open = false; });
+  });
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

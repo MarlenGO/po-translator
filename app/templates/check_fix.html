@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Исправить все — PO Translator{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <div class="page-title">
+    <a class="back" href="/checks/{{ chk.id }}?file={{ file.id }}">{{ icon('arrow-left') }}{{ chk.name }} · {{ language_name(file.lang) }}</a>
+    <h1>Исправить все: {{ rule.title if rule else '?' }}</h1>
+    <p class="muted">Проверьте изменения. Применятся только они; потом их можно отменить одной кнопкой.</p>
+  </div>
+
+  {% if changes %}
+  <form class="sheet dim-on-busy" action="/check-files/{{ file.id }}/fix/{{ rule.id }}" method="post"
+        data-busy="Исправляю…" style="margin-bottom:1.25rem">
+    <button type="submit" class="btn primary">{{ icon('check-mark') }}Исправить {{ changes|length }} {{ 'строку' if changes|length % 10 == 1 and changes|length % 100 != 11 else ('строки' if changes|length % 10 in [2,3,4] and changes|length % 100 not in [12,13,14] else 'строк') }}</button>
+    <a class="btn" href="/checks/{{ chk.id }}?file={{ file.id }}">Отмена</a>
+  </form>
+  <div class="preview" style="max-height:none">
+    <table class="ptable">
+      <thead><tr><th>№</th><th>Было</th><th>Станет</th></tr></thead>
+      <tbody>
+      {% for r, new in changes %}
+        <tr>
+          <td class="n">{{ r.n }}</td>
+          <td class="was-cell">{{ r.tr|ws }}</td>
+          <td class="now-cell">{{ new|ws }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="note">Исправлять нечего — возможно, строки уже исправлены. <a href="/checks/{{ chk.id }}?file={{ file.id }}">Вернуться</a></div>
+  {% endif %}
+</div>
+{% endblock %}

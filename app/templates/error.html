@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-narrow">
+  <div class="sheet">
+    <div class="doc-title">
+      <span class="tile big red">{{ icon('file') }}</span>
+      <div>
+        <div class="caption">Не получилось</div>
+        <h1>Что-то пошло не так</h1>
+      </div>
+    </div>
+    <div class="note err">{{ message }}</div>
+    <a class="btn primary" href="{{ back_url }}">{{ icon('arrow-left') }}Вернуться назад</a>
+  </div>
+</div>
+{% endblock %}

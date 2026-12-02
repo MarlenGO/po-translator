@@ -1,0 +1,24 @@
+{# Переименовать / переместить / удалить папку или раздел #}
+<details class="fold" style="margin-top:1.25rem">
+  <summary>{{ 'Папка' if node.kind == 'folder' else 'Раздел' }}: переименовать, переместить, удалить {{ icon('chevron', 'chev') }}</summary>
+  <div class="fold-body">
+    <form action="/data/nodes/{{ node.id }}/rename" method="post" class="inline-form">
+      <input class="input" type="text" name="name" value="{{ node.name }}" aria-label="Новое название" required>
+      <button type="submit" class="btn">Переименовать</button>
+    </form>
+    <form action="/data/nodes/{{ node.id }}/move" method="post" class="inline-form">
+      <select class="input" name="parent_id" aria-label="Куда переместить">
+        <option value="" {% if not node.parent_id %}selected{% endif %}>В корень «Данные»</option>
+        {% for id, text in move_targets %}
+        <option value="{{ id }}" {% if node.parent_id == id %}selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn">Переместить</button>
+    </form>
+    {% set d = delete_info %}
+    <form action="/data/nodes/{{ node.id }}/delete" method="post" style="display:contents"
+          data-confirm="Удалить «{{ node.name }}»{% if d.folders or d.sections %} вместе со всем содержимым (папок: {{ d.folders }}, разделов: {{ d.sections }}){% endif %}{% if d.versions %}, версий выгрузок: {{ d.versions }} и их переводы{% endif %}? Вернуть будет нельзя.">
+      <button type="submit" class="btn danger-text">{{ icon('trash') }}Удалить {{ 'папку' if node.kind == 'folder' else 'раздел' }}</button>
+    </form>
+  </div>
+</details>
