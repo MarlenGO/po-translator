@@ -30,7 +30,7 @@ def release_json(port: int, tag="v9.9.9", digest=True) -> dict:
 @pytest.fixture
 def fake_github(monkeypatch):
     """Маленький сервер вместо GitHub: /latest — описание выпуска, /setup.exe — установщик."""
-    state = {"release": None, "setup": SETUP}
+    state = {"release": None, "setup": SETUP, "cut": False, "ranges": []}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
@@ -42,6 +42,26 @@ def fake_github(monkeypatch):
                 body = json.dumps(state["release"]).encode()
             else:
                 body = state["setup"]
+                start = 0
+                rng = self.headers.get("Range")
+                if rng:                                   # докачка: bytes=N-
+                    start = int(rng.split("=")[1].split("-")[0])
+                    state["ranges"].append(start)
+                if state["cut"] and not rng:              # первый раз обрываем на середине
+                    state["cut"] = False
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body[:len(body) // 2])
+                    self.wfile.flush()
+                    self.connection.shutdown(2)
+                    return
+                if rng:
+                    self.send_response(206)
+                    self.send_header("Content-Length", str(len(body) - start))
+                    self.end_headers()
+                    self.wfile.write(body[start:])
+                    return
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -78,8 +98,18 @@ def test_check_and_download(fake_github, tmp_path):
     with pytest.raises(updater.UpdateError, match="Контрольная сумма"):
         updater.download(rel, tmp_path)
     fake_github["setup"] = SETUP[:10]                  # оборванная загрузка
-    with pytest.raises(updater.UpdateError, match="не полностью"):
+    with pytest.raises(updater.UpdateError, match="обрывается"):
         updater.download(rel, tmp_path)
+
+
+def test_download_resumes_after_cut(fake_github, tmp_path):
+    """Связь оборвалась на середине — скачивание продолжается с того же места."""
+    fake_github["release"] = release_json(fake_github["port"])
+    fake_github["cut"] = True
+    path = updater.download(updater.check(), tmp_path)
+    assert path.read_bytes() == SETUP
+    assert fake_github["ranges"] and fake_github["ranges"][0] > 0
+    assert not list(tmp_path.glob("*.part"))
 
 
 def test_no_releases_and_no_network(fake_github, monkeypatch):

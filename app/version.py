@@ -2,7 +2,7 @@
 
 Перед выпуском новой версии меняется только __version__ (см. README, «Выпуск версии»).
 """
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 GITHUB_REPO = "MarlenGO/po-translator"
 APP_NAME = "PO Translator"
