@@ -55,7 +55,6 @@
     </div>
     <div class="btn-row">
       <button type="button" class="btn" id="open-data">{{ icon('folder-open') }}Открыть папку</button>
-      {% if can_quit %}<button type="button" class="btn danger-text" id="quit">Закрыть программу</button>{% endif %}
     </div>
     <p class="small muted">Чтобы сделать резервную копию, скопируйте эту папку целиком.</p>
   </div>
@@ -131,7 +130,7 @@
     note('Скачиваю обновление…');
     fetch('/api/update/install', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (res) {
       if (!res.ok) { btnInstall.disabled = false; btnCheck.disabled = false; note(res.error, 'err'); return; }
-      note('Устанавливаю версию ' + res.version + '. Программа перезапустится, страница обновится сама — подождите минуту.');
+      note('Устанавливаю версию ' + res.version + '. Окно закроется, и примерно через минуту откроется новая версия.');
       setTimeout(function () { waitForNewVersion(res.version, Date.now()); }, 4000);
     }).catch(function () { btnInstall.disabled = false; note('Не удалось начать обновление.', 'err'); });
   });
@@ -139,13 +138,6 @@
 
   // ---- папка данных и выход
   document.getElementById('open-data').addEventListener('click', function () { fetch('/api/open-data', { method: 'POST' }); });
-  var quit = document.getElementById('quit');
-  if (quit) quit.addEventListener('click', function () {
-    if (!confirm('Закрыть PO Translator? Открыть снова — ярлыком на рабочем столе или в меню «Пуск».')) return;
-    fetch('/api/quit', { method: 'POST' }).then(function () {
-      document.body.innerHTML = '<div style="padding:3rem;font:600 1.1rem Nunito,sans-serif;text-align:center">PO Translator закрыт. Эту вкладку можно закрыть.</div>';
-    });
-  });
 })();
 </script>
 {% endblock %}

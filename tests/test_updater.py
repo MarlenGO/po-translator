@@ -139,3 +139,9 @@ def test_settings_api(fake_github, tmp_path):
     assert "upd-dot" not in client.get("/").text
     # закрыть можно только программу, запущенную через run.py
     assert client.post("/api/quit").status_code == 400
+    # «показать окно» без окна ничего не ломает; с окном — вызывает его
+    assert client.post("/api/show").json() == {"ok": True}
+    shown = []
+    client.app.state.show_window = lambda: shown.append(1)
+    client.post("/api/show")
+    assert shown == [1]

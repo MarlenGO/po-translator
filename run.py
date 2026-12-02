@@ -1,49 +1,54 @@
-"""Запуск PO Translator: поднимает локальный сервер и открывает браузер.
+"""Запуск PO Translator как обычной программы Windows — в собственном окне, без браузера.
 
-Работает и из исходников (run.bat), и как установленная программа (PO Translator.exe):
-- если программа уже запущена — просто открывает её страницу в браузере;
-- если порт занят чем-то другим — показывает понятное сообщение;
-- в установленной версии (без консоли) пишет журнал в data/logs/app.log;
-- раз в запуск тихо проверяет, есть ли новая версия на GitHub (значок у «Настроек»).
+Внутри программа поднимает свой сервер на свободном порту только для этого компьютера
+и показывает интерфейс в окне (движок WebView2, он есть в каждой Windows 10/11).
+Закрыли окно — программа завершилась.
+
+- если программа уже запущена — второе окно не открывается, а всплывает первое;
+- в установленной версии (без консоли) журнал пишется в data/logs/app.log;
+- раз в запуск тихо проверяется, есть ли новая версия на GitHub (значок у «Настроек»).
+
+PO_TRANSLATOR_NO_WINDOW=1 — только сервер, без окна (для проверок сборки);
+PO_TRANSLATOR_PORT — постоянный порт вместо свободного.
 """
 from __future__ import annotations
 
 import json
 import os
+import socket
 import sys
 import threading
 import time
 import urllib.request
-import webbrowser
 from pathlib import Path
 
 HOST = "127.0.0.1"
-PORT = int(os.environ.get("PO_TRANSLATOR_PORT", "8765"))
-URL = f"http://localhost:{PORT}"
 FROZEN = bool(getattr(sys, "frozen", False))
+TITLE = "PO Translator"
 
 
-def message(text: str, title: str = "PO Translator") -> None:
+def message(text: str) -> None:
     if os.name == "nt":
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, text, title, 0x40)
+        ctypes.windll.user32.MessageBoxW(None, text, TITLE, 0x40)
     else:
         print(text)
 
 
-def running_app() -> dict | None:
-    """Что отвечает на нашем порту: {'app': 'PO Translator', ...} или None."""
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind((HOST, 0))
+        return s.getsockname()[1]
+
+
+def call_running(port: int, path: str, method: str = "GET") -> dict | None:
+    """Обращение к уже запущенной копии программы. None — её нет."""
     try:
-        with urllib.request.urlopen(f"http://{HOST}:{PORT}/api/health", timeout=1.5) as resp:
+        req = urllib.request.Request(f"http://{HOST}:{port}{path}", method=method)
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except Exception:  # noqa: BLE001 — порт свободен или там не мы
         return None
-
-
-def port_busy() -> bool:
-    import socket
-    with socket.socket() as s:
-        return s.connect_ex((HOST, PORT)) == 0
 
 
 def setup_log(data_dir: Path) -> None:
@@ -58,27 +63,36 @@ def setup_log(data_dir: Path) -> None:
 
 
 def main() -> None:
-    other = running_app()
-    if other and other.get("app") == "PO Translator":
-        webbrowser.open(URL)          # уже запущена — просто показываем
-        return
-    if port_busy():
-        message(f"Порт {PORT} занят другой программой, поэтому PO Translator не может запуститься.\n"
-                "Закройте ту программу или перезагрузите компьютер.")
-        return
+    from app.main import default_data_dir
+
+    data_dir = default_data_dir()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    instance_file = data_dir / "instance.json"
+
+    # Программа уже открыта — показываем её окно и выходим
+    try:
+        old_port = json.loads(instance_file.read_text(encoding="utf-8"))["port"]
+    except Exception:  # noqa: BLE001 — файла нет или он испорчен
+        old_port = None
+    if old_port:
+        health = call_running(old_port, "/api/health")
+        if health and health.get("app") == TITLE:
+            call_running(old_port, "/api/show", "POST")
+            return
 
     import uvicorn
 
     from app import updater
-    from app.main import create_app, default_data_dir
+    from app.main import create_app
 
-    data_dir = default_data_dir()
     setup_log(data_dir)
+    port = int(os.environ.get("PO_TRANSLATOR_PORT") or free_port())
+    url = f"http://{HOST}:{port}/"
     app = create_app(data_dir)
-    config = uvicorn.Config(app, host=HOST, port=PORT, log_level="warning",
+    config = uvicorn.Config(app, host=HOST, port=port, log_level="warning",
                             log_config=None if FROZEN else uvicorn.config.LOGGING_CONFIG)
     server = uvicorn.Server(config)
-    app.state.shutdown = lambda: setattr(server, "should_exit", True)
+    instance_file.write_text(json.dumps({"port": port, "pid": os.getpid()}), encoding="utf-8")
 
     def check_updates() -> None:
         try:
@@ -89,13 +103,53 @@ def main() -> None:
             pass
 
     threading.Thread(target=check_updates, daemon=True).start()
-    if not os.environ.get("PO_TRANSLATOR_NO_BROWSER"):      # для проверок сборки
-        threading.Timer(1.2, lambda: webbrowser.open(URL)).start()
-    if not FROZEN:
-        print(f"PO Translator запущен: {URL}")
-        print("Чтобы остановить — закройте это окно или нажмите Ctrl+C.")
-    server.run()
+
+    if os.environ.get("PO_TRANSLATOR_NO_WINDOW"):
+        app.state.shutdown = lambda: setattr(server, "should_exit", True)
+        print(f"PO Translator (без окна): {url}")
+        server.run()
+        return
+
+    import webview
+
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(100):                      # ждём, пока сервер поднимется
+        if server.started:
+            break
+        time.sleep(0.05)
+
+    webview.settings["ALLOW_DOWNLOADS"] = True              # «Скачать» → окно «Сохранить как»
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # Яндекс Переводчик, GitHub — в браузере
+    window = webview.create_window(TITLE, url, width=1360, height=860, min_size=(960, 620),
+                                   text_select=True)
+
+    def show_window() -> None:
+        window.restore()
+        window.show()
+        window.on_top = True                  # поднять поверх остальных окон и вернуть как было
+        window.on_top = False
+
+    app.state.show_window = show_window
+    app.state.shutdown = window.destroy        # «Закрыть программу» и обновление закрывают окно
+
+    # private_mode=False — окно помнит свои настройки (фильтры, свёрнутые блоки) между запусками
+    webview.start(private_mode=False, storage_path=str(data_dir / "window"))
+
+    server.should_exit = True                 # окно закрыли — останавливаем сервер
+    try:
+        instance_file.unlink()
+    except OSError:
+        pass
+    time.sleep(0.5)
+    os._exit(0)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:  # noqa: BLE001 — в программе без консоли ошибку иначе не увидеть
+        if sys.stderr is not None:
+            import traceback
+            traceback.print_exc()
+        message(f"PO Translator не смог запуститься:\n{exc}")
+        raise

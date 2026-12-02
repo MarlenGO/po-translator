@@ -11,7 +11,7 @@ a = Analysis(
         (ROOT + "/app/templates", "app/templates"),
         (ROOT + "/app/static", "app/static"),
     ],
-    hiddenimports=collect_submodules("uvicorn") + collect_submodules("app") + ["multipart", "python_multipart"],
+    hiddenimports=collect_submodules("uvicorn") + collect_submodules("app") + ["multipart", "python_multipart", "webview.platforms.edgechromium", "webview.platforms.winforms", "clr"],
     excludes=["tkinter", "pytest", "PIL", "PyInstaller", "IPython", "numpy"],
     noarchive=False,
 )
@@ -22,7 +22,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="PO Translator",
-    console=False,               # без чёрного окна — интерфейс в браузере
+    console=False,               # без чёрного окна — у программы своё окно
     icon=SPECPATH + "/icon.ico",
     version=SPECPATH + "/version_info.txt",
 )
