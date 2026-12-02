@@ -59,7 +59,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     data = DataService(conv, checker)
     app.state.data = data
     app.state.update_info = None      # последняя найденная новая версия (для значка в меню)
-    app.state.shutdown = None         # ставит run.py: остановить сервер
+    app.state.shutdown = None         # ставит run.py: закрыть программу
+    app.state.show_window = None      # ставит run.py: показать окно программы
     app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
     templates = Jinja2Templates(directory=APP_DIR / "templates")
     def asset(name: str) -> str:
@@ -473,7 +474,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     async def settings_page(request: Request, saved: int = 0):
         return render(request, "settings.html", template=data.template(), fields=TEMPLATE_FIELDS, saved=saved,
                       version=__version__, installed=updater.is_installed(), data_dir=str(conv.data_dir),
-                      repo=GITHUB_REPO, can_quit=app.state.shutdown is not None)
+                      repo=GITHUB_REPO)
 
     # ----------------------------------------------------- версия и обновления
     @app.get("/api/health")
@@ -523,6 +524,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             return JSONResponse({"ok": False, "error": "Закройте окно, в котором запущена программа."},
                                 status_code=400)
         stop_soon(0.3)
+        return {"ok": True}
+
+    @app.post("/api/show")
+    async def show_window():
+        """Повторный запуск ярлыком: вместо второй копии всплывает уже открытое окно."""
+        if app.state.show_window:
+            app.state.show_window()
         return {"ok": True}
 
     @app.post("/api/open-data")
