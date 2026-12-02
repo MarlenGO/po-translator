@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -114,16 +115,55 @@ def download(rel: Release, folder: Path | None = None) -> Path:
     folder = Path(folder or Path(tempfile.gettempdir()) / "po-translator-update")
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / re.sub(r"[^\w.\-]", "_", rel.asset_name or "setup.exe")
-    try:
-        content = _get(rel.asset_url)
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise UpdateError("Не удалось скачать обновление. Проверьте интернет.") from exc
+    part = target.with_suffix(target.suffix + ".part")
+    part.unlink(missing_ok=True)
+    _download_resumable(rel.asset_url, part, rel.asset_size)
+    content = part.read_bytes()
     if rel.asset_size and len(content) != rel.asset_size:
+        part.unlink(missing_ok=True)
         raise UpdateError("Установщик скачался не полностью. Попробуйте ещё раз.")
     if rel.sha256 and hashlib.sha256(content).hexdigest().lower() != rel.sha256.lower():
+        part.unlink(missing_ok=True)
         raise UpdateError("Контрольная сумма установщика не совпала — обновление отменено.")
-    target.write_bytes(content)
+    part.replace(target)
     return target
+
+
+DOWNLOAD_ATTEMPTS = 6
+CHUNK = 256 * 1024
+
+
+def _download_resumable(url: str, part: Path, size: int) -> None:
+    """Скачивание частями: при обрыве связи продолжаем с того же места (HTTP Range).
+
+    Корпоративные сети и прокси нередко рвут длинные загрузки — без докачки
+    17-мегабайтный установщик может не скачаться никогда.
+    """
+    last_error: Exception | None = None
+    for _ in range(DOWNLOAD_ATTEMPTS):
+        have = part.stat().st_size if part.exists() else 0
+        if size and have >= size:
+            return
+        headers = {"User-Agent": USER_AGENT}
+        if have:
+            headers["Range"] = f"bytes={have}-"
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310
+                # сервер без поддержки Range прислал файл целиком — начинаем заново
+                mode = "ab" if have and resp.status == 206 else "wb"
+                with open(part, mode) as fh:
+                    while True:
+                        chunk = resp.read(CHUNK)
+                        if not chunk:
+                            break
+                        fh.write(chunk)
+            if not size or part.stat().st_size >= size:
+                return
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
+            last_error = exc
+    raise UpdateError("Не удалось скачать обновление: связь всё время обрывается. Проверьте интернет "
+                      "или скачайте установщик вручную со страницы выпуска.") from last_error
 
 
 def run_installer(path: Path) -> None:
