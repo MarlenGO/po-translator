@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>PO Translator</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <nav class="rail" aria-label="Разделы">
+      <div class="logo" aria-hidden="true"><img src="icons/icon32.png" alt="" width="26" height="26"></div>
+      <button type="button" class="rail-btn" data-view="translate" title="Перевод" aria-label="Перевод"></button>
+      <button type="button" class="rail-btn" data-view="check" title="Проверка" aria-label="Проверка"></button>
+      <button type="button" class="rail-btn" data-view="diff" title="Разница: что нового в оригинале" aria-label="Разница"></button>
+      <div class="rail-spacer"></div>
+      <button type="button" class="rail-btn" id="theme-btn"></button>
+    </nav>
+    <main class="main">
+      <header class="head">
+        <div class="head-title" id="head-title"></div>
+        <div class="head-actions" id="head-actions"></div>
+      </header>
+      <div class="scroll" id="scroll">
+        <div class="content" id="content"></div>
+      </div>
+    </main>
+  </div>
+  <div id="modal-root"></div>
+  <div class="toast-root" id="toast-root" aria-live="polite"></div>
+  <input type="file" id="file-input" hidden>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
